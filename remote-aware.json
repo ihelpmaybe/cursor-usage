@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "cursor-usage",
+  "name": "Cursor weekly usage",
+  "visit_slug": "cursor-usage",
+  "public": true,
+  "repo": "https://github.com/ihelpmaybe/cursor-usage",
+  "faces": [],
+  "health_url": null,
+  "dependabot": true,
+  "package_dirs": [],
+  "footer": true,
+  "analytics": true,
+  "sealed": false,
+  "notes": "Clone-and-run local desk with universal footer (tip + hub links + visit slug cursor-usage). No public HTML face yet — analytics board chip stays false until Live. Health is loopback only after start.ps1. Override CURSOR_USAGE_HOST / CURSOR_USAGE_PORT as needed."
+}

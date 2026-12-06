@@ -1,0 +1,9 @@
+_vendor/
+data/
+!data/.gitkeep
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+last-delayed-burn.json
+scripts/_tmp_*.py

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cursor weekly usage</title>
+    <meta name="description" content="Local Cursor weekly usage desk — pace the week and arm an end-of-cycle burn. Runs on your machine only." />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      html,
+      body {
+        background: #000;
+        color: #eceae4;
+      }
+    </style>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-ihmb-site="cursor-usage">
+    <div class="shell">
+      <header class="top" role="banner">
+        <div class="brand">
+          <p class="eyebrow">Cursor · weekly</p>
+          <h1>Usage</h1>
+        </div>
+        <p id="status" class="status" role="status"></p>
+        <div class="top-actions">
+          <button type="button" id="btnSync" class="btn primary">Sync</button>
+          <button type="button" id="btnSaveManual" class="btn">Save</button>
+        </div>
+      </header>
+
+      <main class="desk-main">
+      <section class="hero" aria-label="Week snapshot" id="hero">
+        <div class="hero-left">
+          <div class="hero-rings" aria-label="Time and room">
+            <div class="hero-ring time primary">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track outer" cx="60" cy="60" r="52" />
+                <circle
+                  class="ring-time"
+                  id="ringTime"
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  stroke-dasharray="326.73"
+                  stroke-dashoffset="326.73"
+                />
+                <circle class="ring-track inner" cx="60" cy="60" r="36" />
+                <circle
+                  class="ring-today-used"
+                  id="ringTodayUsed"
+                  cx="60"
+                  cy="60"
+                  r="36"
+                  stroke-dasharray="226.08"
+                  stroke-dashoffset="226.08"
+                />
+              </svg>
+              <div class="ring-readout">
+                <p class="big" id="timeLeft">—</p>
+                <p class="ring-label" id="timeLeftLabel">left today</p>
+              </div>
+            </div>
+            <div class="hero-ring room">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52" />
+                <circle
+                  class="ring-room"
+                  id="ringRoom"
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  stroke-dasharray="326.73"
+                  stroke-dashoffset="326.73"
+                />
+              </svg>
+              <div class="ring-readout">
+                <p class="big" id="roomLeft">—</p>
+                <p class="ring-label">unused left</p>
+              </div>
+            </div>
+          </div>
+          <div class="day-wheels" id="dayWheels" aria-label="Week by day cumulative"></div>
+          <p class="day-legend" aria-hidden="true">
+            <span><i class="swatch exp"></i> outer · time to day cut</span>
+            <span><i class="swatch used"></i> green · what’s left of that day’s 100/7</span>
+          </p>
+        </div>
+
+        <div class="hero-copy">
+          <p class="hero-kicker" id="usedDetail">Sync or enter manually</p>
+          <p class="hero-action" id="todayAction">—</p>
+          <p class="hero-pace" id="paceRank">—</p>
+          <p class="hero-sub" id="paceDetail">—</p>
+          <p class="hero-reset" id="resetLine">—</p>
+          <p class="hero-days-note" id="daysNote"></p>
+        </div>
+
+        <div class="hero-bar-wrap">
+          <div class="today-meter">
+            <div class="today-meter-head">
+              <span>Today’s burn</span>
+              <span id="todayMeterLabel">—</span>
+            </div>
+            <div class="hero-bar today-bar" aria-hidden="true">
+              <div class="bar-today-target" id="barTodayTarget"></div>
+              <div class="bar-today-done" id="barTodayDone"></div>
+            </div>
+            <div class="bar-legend">
+              <span><i class="swatch used"></i> tasks lined up</span>
+              <span><i class="swatch exp"></i> today’s target</span>
+            </div>
+          </div>
+          <div class="hero-bar week-bar" aria-hidden="true">
+            <div class="bar-expected" id="barExpected"></div>
+            <div class="bar-used" id="barUsed"></div>
+          </div>
+          <div class="bar-legend">
+            <span><i class="swatch used"></i> week actual</span>
+            <span><i class="swatch exp"></i> even pace</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="main" aria-label="Call and burn tasks">
+        <article class="panel" id="burnPanel">
+          <div class="panel-head">
+            <h2>Call</h2>
+          </div>
+          <p class="hint" id="burnHint">What to do with the rest of the week.</p>
+
+          <div class="burn-face">
+            <label class="field wide">
+              <span>Burn target (folder, one repo, or your whole GitHub user/org)</span>
+              <input
+                id="burnTarget"
+                type="text"
+                placeholder="ihelpmaybe  ·  owner/repo  ·  C:\path\to\app"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <p class="hint tight" id="burnTargetHint">
+              User/org → lists repos so you can stack priority. One repo → open Issues. Then soak + push before stop %.
+            </p>
+            <div class="repo-stack" id="repoStack" hidden></div>
+            <label class="field">
+              <span>Stop when used hits %</span>
+              <input id="burnStopAt" type="number" min="50" max="100" step="0.1" value="99.5" />
+            </label>
+            <p class="burn-plan" id="burnPlanLine">Sync to size the end-of-week soak.</p>
+            <details class="cal soak-timing">
+              <summary>How long the soak needs (advanced)</summary>
+              <div class="form-grid">
+                <label class="field">
+                  <span>If hard work uses about this much per hour…</span>
+                  <input id="soakRate" type="number" min="1" max="40" step="0.5" value="8" />
+                </label>
+                <label class="field">
+                  <span>…never start later than this many hours before reset</span>
+                  <input id="burnHours" type="number" min="1" max="72" step="1" value="4" />
+                </label>
+              </div>
+              <p class="hint tight">
+                Big leftover → starts earlier. Small leftover → short soak. The line above is the answer; these two knobs only tweak the guess.
+              </p>
+            </details>
+            <div class="burn-actions">
+              <button type="button" id="btnArmBurn" class="btn">Arm end burn</button>
+              <button type="button" id="btnBurnNow" class="btn primary">Burn now</button>
+              <button type="button" id="btnDisarmBurn" class="btn" hidden>Stop burn</button>
+            </div>
+            <p class="burn-arm-status" id="burnArmStatus" role="status">Idle.</p>
+          </div>
+
+          <ul class="stats" id="burnStats"></ul>
+
+          <details class="cal">
+            <summary>Burn runner script</summary>
+            <div class="form-grid">
+              <label class="field wide">
+                <span>Local .ps1 / exe (gets -Target when soak starts)</span>
+                <input id="burnCommand" type="text" placeholder="C:\path\to\your-burn.ps1" autocomplete="off" />
+              </label>
+              <button type="button" id="btnSaveBurnConfig" class="btn tiny">Save runner</button>
+            </div>
+            <p class="hint tight">
+              Cruise all week. Arm waits for the last Burn-window hours, then launches the runner.
+              Leave blank on a GitHub target = built-in Issue soak + push. Never paste tokens here.
+            </p>
+          </details>
+
+          <details class="cal">
+            <summary>Manual calibration (only if Sync fails)</summary>
+            <div class="form-grid">
+              <label class="field">
+                <span>Used %</span>
+                <input id="manualUsed" type="number" min="0" max="100" step="0.1" />
+              </label>
+              <label class="field">
+                <span>Days left</span>
+                <input id="manualDaysLeft" type="number" min="0" max="14" step="0.01" />
+              </label>
+              <label class="field wide">
+                <span>Reset override (local)</span>
+                <input id="manualReset" type="datetime-local" />
+              </label>
+              <label class="field">
+                <span>Week days</span>
+                <input id="weekDays" type="number" min="1" max="31" step="1" value="7" />
+              </label>
+            </div>
+          </details>
+        </article>
+
+        <article class="panel tasks-panel">
+          <div class="tasks-head">
+            <div>
+              <h2>Burn tasks</h2>
+              <p class="hint" id="taskSummary">Optional checklist. End soak uses the pointed target + runner.</p>
+            </div>
+            <button type="button" id="btnAddTask" class="btn tiny">Add task</button>
+          </div>
+          <div class="task-grid" id="taskGrid"></div>
+        </article>
+      </div>
+      </main>
+    </div>
+    <p class="privacy-foot">
+      Local desk · usage stays on this PC · not affiliated with Cursor · not financial advice
+    </p>
+    <div id="ihmb-footer" data-ihmb-site="cursor-usage"></div>
+    <link rel="stylesheet" href="https://ihelpmaybe.github.io/footer.css?v=7" />
+    <script src="https://ihelpmaybe.github.io/footer.js?v=7" defer></script>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>
