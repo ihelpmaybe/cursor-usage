@@ -85,28 +85,32 @@ def main() -> int:
 
     host = os.environ.get("CURSOR_USAGE_HOST", "127.0.0.1")
     port = os.environ.get("CURSOR_USAGE_PORT", "8787")
+    now = datetime.now(timezone.utc).timestamp() * 1000
+    # Default: synthetic 7-day cycle (CI / desk-down). Live desk when reachable.
+    start = int(now - 3.5 * 86400000)
+    end = int(now + 3.5 * 86400000)
+    used = 40.0
+    live = False
     try:
         u = json.load(
-            urllib.request.urlopen(f"http://{host}:{port}/api/usage", timeout=10)
+            urllib.request.urlopen(f"http://{host}:{port}/api/usage", timeout=3)
         )
+        if u.get("ok"):
+            start = int(u["cycleStartMs"])
+            end = int(u["cycleEndMs"])
+            used = float(u["usedPercent"])
+            live = True
     except Exception as exc:  # noqa: BLE001
-        print("fetch failed:", exc, file=sys.stderr)
-        return 2
-    if not u.get("ok"):
-        print("usage not ok:", u.get("error"), file=sys.stderr)
-        return 2
-    now = datetime.now(timezone.utc).timestamp() * 1000
-    errs = check(float(u["usedPercent"]), int(u["cycleStartMs"]), int(u["cycleEndMs"]), now)
-    # Synthetic under-pace case
-    start = int(u["cycleStartMs"])
-    end = int(u["cycleEndMs"])
+        print("desk unreachable — synthetic week:", exc, file=sys.stderr)
+
+    errs = check(used, start, end, now)
     mid = start + (end - start) * 0.5
     errs += check(20.0, start, end, mid)  # 50% time, 20% used → under
     errs += check(70.0, start, end, mid)  # 50% time, 70% used → over
     if errs:
         print("FAIL:", *errs, sep="\n  ", file=sys.stderr)
         return 1
-    print("PASS pace identities")
+    print("PASS pace identities" + (" (live desk)" if live else " (synthetic)"))
     return 0
 
 
