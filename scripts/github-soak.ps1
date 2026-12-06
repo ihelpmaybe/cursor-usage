@@ -1,4 +1,4 @@
-﻿# GitHub soak runner — open Issues are the todo list; work + push before stop %.
+﻿# GitHub soak runner — BURN-QUEUE.md is the required todo list; work + push before stop %.
 # Desk launches this when Burn target is a GitHub URL/repo and no custom command is set.
 # Agent chain (default): Codex first, then Cursor Agent CLI — burn both quotas.
 # Override primary with -AgentCmd. Disable fallback with -NoCursorFallback.
@@ -24,6 +24,7 @@ if (-not (Test-Path -LiteralPath $Target)) {
 
 Set-Location -LiteralPath $Target
 $Desk = "http://${DeskHost}:${DeskPort}"
+$QueuePath = Join-Path $Target "BURN-QUEUE.md"
 $script:SkipCodex = $false
 $script:CursorAgentPath = $null
 
@@ -95,11 +96,10 @@ function Invoke-CursorAgent {
   param([string]$Prompt)
   $agent = Resolve-CursorAgent
   if (-not $agent) {
-    Write-Warning "Cursor Agent CLI not found (expected `agent` / `cursor-agent` under PATH or ~/.local/bin). Install Cursor Agent CLI to burn Cursor weekly usage after Codex."
+    Write-Warning "Cursor Agent CLI not found (expected agent / cursor-agent). Install Cursor Agent CLI to burn Cursor weekly usage after Codex."
     return $false
   }
   Write-Host ("Cursor agent: {0}" -f $agent)
-  # Headless edit mode — burns the same Ultra weekly pool as the IDE agent.
   $args = @(
     "-p", $Prompt,
     "--force",
@@ -150,9 +150,94 @@ function Invoke-SoakAgent {
   return $null
 }
 
+function Get-OpenQueueItems {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return @() }
+  $items = @()
+  $lineNo = 0
+  foreach ($line in Get-Content -LiteralPath $Path) {
+    $lineNo++
+    if ($line -match '^\s*-\s*\[\s*\]\s+(.+)$') {
+      $text = $Matches[1].Trim()
+      $issue = $null
+      if ($text -match '#(\d+)') { $issue = [int]$Matches[1] }
+      $items += [pscustomobject]@{
+        Line = $lineNo
+        Text = $text
+        Issue = $issue
+        Raw = $line
+      }
+    }
+  }
+  return $items
+}
+
+function Set-QueueItemDone {
+  param(
+    [string]$Path,
+    [int]$Line,
+    [string]$RawOpen
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
+  $lines = Get-Content -LiteralPath $Path
+  $idx = $Line - 1
+  if ($idx -lt 0 -or $idx -ge $lines.Count) { return $false }
+  if ($lines[$idx] -ne $RawOpen) {
+    # Line drifted; search by raw open text once.
+    $found = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -eq $RawOpen) {
+        $idx = $i
+        $found = $true
+        break
+      }
+    }
+    if (-not $found) { return $false }
+  }
+  $lines[$idx] = ($RawOpen -replace '\[\s*\]', '[x]')
+  Set-Content -LiteralPath $Path -Value $lines -Encoding utf8
+  return $true
+}
+
+function Ensure-BurnQueue {
+  if (Test-Path -LiteralPath $QueuePath) {
+    $open = @(Get-OpenQueueItems -Path $QueuePath)
+    if ($open.Count -gt 0) { return $open }
+  }
+
+  Write-Host "BURN-QUEUE.md missing or empty — seeding once from open GitHub Issues (if any)."
+  $issueArgs = @("issue", "list", "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url")
+  if ($Repo) {
+    $issueArgs = @("issue", "list", "--repo", $Repo, "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url")
+  }
+  $raw = & gh @issueArgs 2>$null
+  $issues = @()
+  if ($LASTEXITCODE -eq 0 -and $raw) {
+    $issues = @($raw | ConvertFrom-Json)
+  }
+
+  $lines = New-Object System.Collections.Generic.List[string]
+  [void]$lines.Add("# Burn queue")
+  [void]$lines.Add("")
+  [void]$lines.Add("Required soak todo list. Unchecked `- [ ]` lines are work — top-down, one per pass.")
+  [void]$lines.Add("When a slice is done: check the box `- [x]`, commit, push before the stop line.")
+  [void]$lines.Add("")
+  if ($issues.Count -eq 0) {
+    [void]$lines.Add("_Add `- [ ] path — task` lines here. Soak will not invent work without this file._")
+  } else {
+    foreach ($issue in $issues) {
+      [void]$lines.Add(("- [ ] #{0} — {1}" -f $issue.number, $issue.title))
+      if ($issue.url) { [void]$lines.Add(("  - {0}" -f $issue.url)) }
+    }
+  }
+  Set-Content -LiteralPath $QueuePath -Value $lines -Encoding utf8
+  return @(Get-OpenQueueItems -Path $QueuePath)
+}
+
 $used = Get-CursorUsed
 Write-Host ("Soak start target={0} repo={1} stopAt={2} used={3}" -f $Target, $Repo, $StopAt, $used)
 Write-Host ("Agent chain: Codex → Cursor (skipCodex={0})" -f $script:SkipCodex)
+Write-Host ("Queue file: {0}" -f $QueuePath)
 
 if ($used -ne $null -and $used -ge $StopAt) {
   Write-Host "Already at/above stop line — push any pending work and exit."
@@ -160,63 +245,55 @@ if ($used -ne $null -and $used -ge $StopAt) {
   exit 0
 }
 
-$issueArgs = @("issue", "list", "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url")
-if ($Repo) { $issueArgs = @("issue", "list", "--repo", $Repo, "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url") }
-
-$raw = & gh @issueArgs 2>$null
-if ($LASTEXITCODE -ne 0 -or -not $raw) {
-  Write-Warning "Could not list Issues via gh. Falling back to BURN-QUEUE.md / freeform soak."
-  $issues = @()
-} else {
-  $issues = $raw | ConvertFrom-Json
+$items = @(Ensure-BurnQueue)
+if ($items.Count -eq 0) {
+  Write-Error "No open items in BURN-QUEUE.md. Add `- [ ] path — task` lines (see BURN-QUEUE.example.md), then re-run."
+  exit 1
 }
 
-if (-not $issues -or $issues.Count -eq 0) {
+Write-Host ("Open queue items: {0}" -f $items.Count)
+$i = 0
+foreach ($item in $items) {
+  $i++
+  $used = Get-CursorUsed
+  if ($used -ne $null -and $used -ge $StopAt) {
+    Write-Host ("Stop line hit at {0}% before queue item — pushing and exiting." -f $used)
+    Push-Safe "chore: soak stop before queue item"
+    exit 0
+  }
+
+  $issueBit = if ($item.Issue) { " (closes #$($item.Issue))" } else { "" }
   $Prompt = @"
-GitHub soak on this repo. No open Issues found.
+GitHub soak — work the next open BURN-QUEUE.md item$issueBit:
+$($item.Text)
 
-Read BURN-QUEUE.md if present. Ship the highest-ROI unfinished work you can find.
-Keep diffs small. Commit when a slice is done. Do not invent unrelated apps.
-"@
-  [void](Invoke-SoakAgent -Prompt $Prompt)
-  Push-Safe "chore: soak pass (no open issues)"
-} else {
-  $i = 0
-  foreach ($issue in $issues) {
-    $i++
-    $used = Get-CursorUsed
-    if ($used -ne $null -and $used -ge $StopAt) {
-      Write-Host ("Stop line hit at {0}% before issue #{1} — pushing and exiting." -f $used, $issue.number)
-      Push-Safe "chore: soak stop before #$($issue.number)"
-      exit 0
-    }
-
-    $Prompt = @"
-GitHub soak — work open Issue #$($issue.number): $($issue.title)
-URL: $($issue.url)
-
-Do the smallest real shippable slice for this issue in this repo.
-Prefer existing patterns. Typecheck/build if the repo has them.
-Commit when the slice is done. Close the Issue when the slice is done.
+Repo root has BURN-QUEUE.md as the required todo list. Do the smallest real shippable slice for this one line only.
+Prefer editing the named path if present. Keep diffs small.
+When done: leave the work in a finished state. Do not invent unrelated apps.
 Do not open browsers. Do not touch unrelated repos.
 "@
-    Write-Host ("[{0}/{1}] Issue #{2} — {3}" -f $i, $issues.Count, $issue.number, $issue.title)
-    $who = Invoke-SoakAgent -Prompt $Prompt
-    if ($who) {
-      Write-Host ("Slice engine: {0}" -f $who)
-    } else {
-      Write-Warning "Both Codex and Cursor agents failed/unavailable for this issue — continuing."
+  Write-Host ("[{0}/{1}] {2}" -f $i, $items.Count, $item.Text)
+  $who = Invoke-SoakAgent -Prompt $Prompt
+  if ($who) {
+    Write-Host ("Slice engine: {0}" -f $who)
+    [void](Set-QueueItemDone -Path $QueuePath -Line $item.Line -RawOpen $item.Raw)
+    if ($item.Issue -and $Repo) {
+      gh issue close $item.Issue --repo $Repo --comment "Closed by cursor-usage soak (BURN-QUEUE.md)." 2>$null | Out-Null
+    } elseif ($item.Issue) {
+      gh issue close $item.Issue --comment "Closed by cursor-usage soak (BURN-QUEUE.md)." 2>$null | Out-Null
     }
-    Push-Safe "soak: issue #$($issue.number) $($issue.title)"
-
-    $used = Get-CursorUsed
-    if ($used -ne $null -and $used -ge $StopAt) {
-      Write-Host ("Stop line hit at {0}% after issue #{1}." -f $used, $issue.number)
-      Push-Safe "chore: soak stop after #$($issue.number)"
-      exit 0
-    }
-    Start-Sleep -Seconds 2
+  } else {
+    Write-Warning "Both Codex and Cursor agents failed/unavailable for this item — leaving checkbox open."
   }
+  Push-Safe ("soak: {0}" -f $item.Text.Substring(0, [Math]::Min(72, $item.Text.Length)))
+
+  $used = Get-CursorUsed
+  if ($used -ne $null -and $used -ge $StopAt) {
+    Write-Host ("Stop line hit at {0}% after queue item." -f $used)
+    Push-Safe "chore: soak stop after queue item"
+    exit 0
+  }
+  Start-Sleep -Seconds 2
 }
 
 Push-Safe "chore: soak final push"

@@ -34,7 +34,7 @@ powershell -File .\start.ps1
 2. **Pace** — even-week target vs actual; day wheels for the billing week.
 3. **Point a burn target** — local folder, one `owner/repo`, **or a whole GitHub user/org** (e.g. `ihelpmaybe`).
 4. **User/org targets** — lists repos into a **priority stack** (toggle + ↑↓). Soak walks enabled repos top-down.
-5. **Single-repo / stack soaks** — clones into `data/worktrees/`, uses **open Issues** as todos, writes `BURN-QUEUE.md`, works them (default `codex exec`), **commits + pushes** before the stop %. Needs `gh` auth + push rights.
+5. **Single-repo / stack soaks** — clones into `data/worktrees/`. **Required todo file:** repo-root `BURN-QUEUE.md` (unchecked `- [ ]` lines). See `BURN-QUEUE.example.md`. If missing, soak seeds once from open Issues; after that the file is the source of truth (not overwritten). Works top-down, checks boxes, **commits + pushes** before the stop %. Needs `gh` auth + push rights.
 6. **Arm end burn** — cruise the week; Sync already knows cycle end; soak window sizes to leftover %. **Burn now** skips the wait.
 7. **Burn tasks** — optional checklist only; GitHub soak is driven by the stack / Issues.
 

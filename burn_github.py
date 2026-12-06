@@ -318,22 +318,45 @@ def resolve_target(raw: str, saved_priority: list[Any] | None = None) -> dict[st
     }
 
 
+_OPEN_BOX = re.compile(r"^\s*-\s*\[\s*\]\s+")
+
+
+def queue_has_open_items(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return any(_OPEN_BOX.match(line) for line in text.splitlines())
+
+
 def write_queue(local_path: str, issues: list[dict[str, Any]], slug: str | None) -> Path:
+    """Ensure BURN-QUEUE.md exists. Never overwrite a hand-authored open queue."""
     root = Path(local_path)
     out = root / "BURN-QUEUE.md"
+    if queue_has_open_items(out):
+        return out
+
     lines = [
         f"# Burn queue — {slug or root.name}",
         "",
-        "Open GitHub Issues for this soak. Work top-down. One issue per agent pass.",
-        "When a slice is done: commit, then move on. Push before the usage stop line.",
+        "Required soak todo list. Unchecked `- [ ]` lines are work — top-down, one per pass.",
+        "When a slice is done: check the box `- [x]`, commit, push before the stop line.",
+        "See BURN-QUEUE.example.md in cursor-usage for the contract.",
         "",
     ]
     if not issues:
-        lines.append("_No open Issues found. Add Issues or point the runner at local work._")
+        lines.append(
+            "_No open items yet. Add `- [ ] path — task` lines here "
+            "(or open GitHub Issues and re-run prepare to seed once)._"
+        )
     else:
         for item in issues:
             labels = ", ".join(item.get("labels") or []) or "none"
-            lines.append(f"- [ ] #{item['number']} — {item['title']} (labels: {labels})")
+            lines.append(
+                f"- [ ] #{item['number']} — {item['title']} (labels: {labels})"
+            )
             if item.get("url"):
                 lines.append(f"  - {item['url']}")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
