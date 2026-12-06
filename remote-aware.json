@@ -6,7 +6,7 @@
   "public": true,
   "repo": "https://github.com/ihelpmaybe/cursor-usage",
   "faces": [],
-  "health_url": null,
+  "health_url": "http://127.0.0.1:8787/api/health",
   "dependabot": true,
   "package_dirs": [],
   "footer": true,
