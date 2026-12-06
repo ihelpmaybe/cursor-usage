@@ -24,9 +24,25 @@ if (-not (Test-Path -LiteralPath $Target)) {
 
 Set-Location -LiteralPath $Target
 $Desk = "http://${DeskHost}:${DeskPort}"
-$QueuePath = Join-Path $Target "BURN-QUEUE.md"
 $script:SkipCodex = $false
 $script:CursorAgentPath = $null
+
+function Resolve-QueuePath {
+  $candidates = @(
+    (Join-Path $Target ".cursor-usage\BURN-QUEUE.md"),
+    (Join-Path $Target "BURN-QUEUE.md")
+  )
+  foreach ($p in $candidates) {
+    if (Test-Path -LiteralPath $p) {
+      $open = @(Get-OpenQueueItems -Path $p)
+      if ($open.Count -gt 0) { return $p }
+    }
+  }
+  foreach ($p in $candidates) {
+    if (Test-Path -LiteralPath $p) { return $p }
+  }
+  return (Join-Path $Target ".cursor-usage\BURN-QUEUE.md")
+}
 
 function Get-CursorUsed {
   try {
@@ -200,12 +216,13 @@ function Set-QueueItemDone {
 }
 
 function Ensure-BurnQueue {
-  if (Test-Path -LiteralPath $QueuePath) {
-    $open = @(Get-OpenQueueItems -Path $QueuePath)
+  param([string]$Path)
+  if (Test-Path -LiteralPath $Path) {
+    $open = @(Get-OpenQueueItems -Path $Path)
     if ($open.Count -gt 0) { return $open }
   }
 
-  Write-Host "BURN-QUEUE.md missing or empty — seeding once from open GitHub Issues (if any)."
+  Write-Host "Burn queue missing or empty — seeding once from open GitHub Issues (if any)."
   $issueArgs = @("issue", "list", "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url")
   if ($Repo) {
     $issueArgs = @("issue", "list", "--repo", $Repo, "--state", "open", "--limit", "$MaxIssues", "--json", "number,title,url")
@@ -216,28 +233,32 @@ function Ensure-BurnQueue {
     $issues = @($raw | ConvertFrom-Json)
   }
 
+  $dir = Split-Path -Parent $Path
+  if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  }
+
   $lines = New-Object System.Collections.Generic.List[string]
   [void]$lines.Add("# Burn queue")
   [void]$lines.Add("")
-  [void]$lines.Add("Required soak todo list. Unchecked `- [ ]` lines are work — top-down, one per pass.")
+  [void]$lines.Add("Required soak todo list under `.cursor-usage/`. Unchecked `- [ ]` lines are work — top-down, one per pass.")
   [void]$lines.Add("When a slice is done: check the box `- [x]`, commit, push before the stop line.")
   [void]$lines.Add("")
   if ($issues.Count -eq 0) {
-    [void]$lines.Add("_Add `- [ ] path — task` lines here. Soak will not invent work without this file._")
+    [void]$lines.Add("- [ ] Add the first real soak task for this repo (path + one sentence)")
   } else {
     foreach ($issue in $issues) {
       [void]$lines.Add(("- [ ] #{0} — {1}" -f $issue.number, $issue.title))
       if ($issue.url) { [void]$lines.Add(("  - {0}" -f $issue.url)) }
     }
   }
-  Set-Content -LiteralPath $QueuePath -Value $lines -Encoding utf8
-  return @(Get-OpenQueueItems -Path $QueuePath)
+  Set-Content -LiteralPath $Path -Value $lines -Encoding utf8
+  return @(Get-OpenQueueItems -Path $Path)
 }
 
 $used = Get-CursorUsed
 Write-Host ("Soak start target={0} repo={1} stopAt={2} used={3}" -f $Target, $Repo, $StopAt, $used)
 Write-Host ("Agent chain: Codex → Cursor (skipCodex={0})" -f $script:SkipCodex)
-Write-Host ("Queue file: {0}" -f $QueuePath)
 
 if ($used -ne $null -and $used -ge $StopAt) {
   Write-Host "Already at/above stop line — push any pending work and exit."
@@ -245,9 +266,11 @@ if ($used -ne $null -and $used -ge $StopAt) {
   exit 0
 }
 
-$items = @(Ensure-BurnQueue)
+$QueuePath = Resolve-QueuePath
+Write-Host ("Queue file: {0}" -f $QueuePath)
+$items = @(Ensure-BurnQueue -Path $QueuePath)
 if ($items.Count -eq 0) {
-  Write-Error "No open items in BURN-QUEUE.md. Add `- [ ] path — task` lines (see BURN-QUEUE.example.md), then re-run."
+  Write-Error "No open items in burn queue. Add `- [ ] path — task` under .cursor-usage/BURN-QUEUE.md (see BURN-QUEUE.example.md), then re-run."
   exit 1
 }
 

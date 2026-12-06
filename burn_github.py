@@ -331,25 +331,41 @@ def queue_has_open_items(path: Path) -> bool:
     return any(_OPEN_BOX.match(line) for line in text.splitlines())
 
 
-def write_queue(local_path: str, issues: list[dict[str, Any]], slug: str | None) -> Path:
-    """Ensure BURN-QUEUE.md exists. Never overwrite a hand-authored open queue."""
+def resolve_queue_path(local_path: str | Path) -> Path:
+    """Prefer `.cursor-usage/BURN-QUEUE.md`, then root `BURN-QUEUE.md`."""
     root = Path(local_path)
-    out = root / "BURN-QUEUE.md"
+    preferred = root / ".cursor-usage" / "BURN-QUEUE.md"
+    legacy = root / "BURN-QUEUE.md"
+    if queue_has_open_items(preferred):
+        return preferred
+    if queue_has_open_items(legacy):
+        return legacy
+    if preferred.is_file():
+        return preferred
+    if legacy.is_file():
+        return legacy
+    return preferred
+
+
+def write_queue(local_path: str, issues: list[dict[str, Any]], slug: str | None) -> Path:
+    """Ensure burn queue exists. Never overwrite a hand-authored open queue."""
+    root = Path(local_path)
+    out = resolve_queue_path(root)
     if queue_has_open_items(out):
         return out
 
+    out.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         f"# Burn queue — {slug or root.name}",
         "",
-        "Required soak todo list. Unchecked `- [ ]` lines are work — top-down, one per pass.",
+        "Required soak todo list under `.cursor-usage/`. Unchecked `- [ ]` lines are work — top-down, one per pass.",
         "When a slice is done: check the box `- [x]`, commit, push before the stop line.",
         "See BURN-QUEUE.example.md in cursor-usage for the contract.",
         "",
     ]
     if not issues:
         lines.append(
-            "_No open items yet. Add `- [ ] path — task` lines here "
-            "(or open GitHub Issues and re-run prepare to seed once)._"
+            "- [ ] Add the first real soak task for this repo (path + one sentence)"
         )
     else:
         for item in issues:

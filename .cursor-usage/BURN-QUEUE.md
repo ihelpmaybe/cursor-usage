@@ -1,8 +1,8 @@
-# Burn queue
+﻿# Burn queue
 
 Repo: `ihelpmaybe/cursor-usage`
 
-Required by **cursor-usage** soak. Unchecked `- [ ]` lines are open work — top-down, one per pass.
-When done: check the box `- [x]`, commit, push. Optional `#123` closes that Issue.
+Required by cursor-usage soak. Unchecked `- [ ]` lines are open work.
 
-- [ ] Add the first real soak task for this repo (path + one sentence)
+- [x] Ship public desk + platinum bar
+- [ ] Maintain: keep smoke CI green and BURN-QUEUE contract docs accurate
