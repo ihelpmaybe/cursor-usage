@@ -7,3 +7,7 @@ __pycache__/
 .DS_Store
 last-delayed-burn.json
 scripts/_tmp_*.py
+
+# Local archives (not shipped)
+_archive/
+
